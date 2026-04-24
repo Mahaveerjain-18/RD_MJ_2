@@ -1,0 +1,49 @@
+# ─── PromoGen Worker ──────────────────────────────────────────────────────────
+# Container for the BullMQ video generation worker.
+# Includes Chromium (Puppeteer), FFmpeg (post-processing), and Node 20.
+
+FROM node:20-slim
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+  chromium \
+  ffmpeg \
+  fonts-liberation \
+  libnss3 \
+  libx11-xcb1 \
+  libxcomposite1 \
+  libxdamage1 \
+  libxrandr2 \
+  libgbm1 \
+  libpango-1.0-0 \
+  libcairo2 \
+  libasound2 \
+  libatk1.0-0 \
+  libatk-bridge2.0-0 \
+  libcups2 \
+  libdrm2 \
+  libxss1 \
+  --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/*
+
+# Puppeteer config — use system Chromium instead of downloading
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+
+WORKDIR /app
+
+# Install dependencies first (layer caching)
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+# Copy source code
+COPY . .
+
+# Build TypeScript
+RUN npx tsc -p tsconfig.json
+
+# Expose health check port
+EXPOSE 3001
+
+# Start the worker
+CMD ["node", "worker/dist/index.js"]
