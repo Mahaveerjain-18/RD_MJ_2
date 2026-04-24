@@ -68,6 +68,9 @@ export interface StoryboardScene {
 
   /** CSS selector to highlight during recording (or null) */
   highlightSelector: string | null;
+
+  /** Professional URL to display in the browser address bar */
+  displayUrl?: string;
 }
 
 // ─── Storyboard ──────────────────────────────────────────────────────────────

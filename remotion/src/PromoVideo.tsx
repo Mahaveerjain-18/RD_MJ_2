@@ -1,9 +1,17 @@
 /**
  * PromoVideo — Main Composition
  *
- * Sequences all scenes using <Series> with 15-frame transitions.
- * Includes: branded intro, background music with fades, animated captions,
- * watermark for free tier, and scene type routing.
+ * Sequences all scenes using <Series> with 2-frame hard-cut black transitions.
+ * Includes: film grain overlay, progress bar, background music with fades,
+ * animated captions, watermark for free tier, and scene type routing.
+ *
+ * Scene routing:
+ *   hook → IntroScene (browser slide-in + letter stagger)
+ *   feature (odd index) → SingleFeatureScene (browser left, text right)
+ *   feature (even index) → DualBrowserScene (two staggered browsers)
+ *   demo / social_proof → BrowserGridScene (2×2 grid)
+ *   cta → OutroScene (ghost browsers + centered CTA)
+ *   pricing → SingleFeatureScene (fallback)
  */
 
 import React from "react";
@@ -22,28 +30,34 @@ import type {
   StoryboardScene,
   SceneProps,
 } from "./types";
-import { HookScene } from "./scenes/HookScene";
-import { FeatureScene } from "./scenes/FeatureScene";
-import { DemoScene } from "./scenes/DemoScene";
-import { PricingScene } from "./scenes/PricingScene";
-import { CTAScene } from "./scenes/CTAScene";
-import { Transition } from "./transitions/Transition";
+import { IntroScene } from "./scenes/IntroScene";
+import { SingleFeatureScene } from "./scenes/SingleFeatureScene";
+import { DualBrowserScene } from "./scenes/DualBrowserScene";
+import { BrowserGridScene } from "./scenes/BrowserGridScene";
+import { OutroScene } from "./scenes/OutroScene";
 import { BrandedIntro, INTRO_FRAMES } from "./components/BrandedIntro";
 import { AnimatedCaptions } from "./components/AnimatedCaptions";
 import { Watermark } from "./components/Watermark";
+import { FilmGrain } from "./components/FilmGrain";
+import { ProgressBar } from "./components/ProgressBar";
 
 // ─── Scene Router ────────────────────────────────────────────────────────────
+
+let featureCounter = 0;
 
 function getSceneComponent(
   scene: StoryboardScene,
   videoPath: string | undefined,
+  allVideoPaths: string[],
   audioPath: string | undefined,
   brandColor: string,
-  accentColor: string
+  accentColor: string,
+  sceneIndex: number
 ): React.ReactNode {
   const props: SceneProps = {
     scene,
     videoPath,
+    allVideoPaths,
     audioPath,
     brandColor,
     accentColor,
@@ -51,21 +65,23 @@ function getSceneComponent(
 
   switch (scene.type) {
     case "hook":
-      return <HookScene {...props} />;
+      return <IntroScene {...props} />;
     case "feature":
-      return <FeatureScene {...props} />;
-    case "demo":
-      return <DemoScene {...props} />;
-    case "social_proof":
-      return <FeatureScene {...props} />;
     case "problem":
-      return <FeatureScene {...props} />;
+      // Alternate between SingleFeature and DualBrowser for visual variety
+      if (sceneIndex % 2 === 1) {
+        return <SingleFeatureScene {...props} />;
+      }
+      return <DualBrowserScene {...props} />;
+    case "demo":
+    case "social_proof":
+      return <BrowserGridScene {...props} />;
     case "pricing":
-      return <PricingScene {...props} />;
+      return <SingleFeatureScene {...props} />;
     case "cta":
-      return <CTAScene {...props} />;
+      return <OutroScene {...props} />;
     default:
-      return <FeatureScene {...props} />;
+      return <SingleFeatureScene {...props} />;
   }
 }
 
@@ -103,20 +119,28 @@ const BackgroundMusic: React.FC<{
   return <Audio src={staticFile(musicPath)} volume={volume} startFrom={0} />;
 };
 
+// ─── Hard Cut Transition (2 frames of black) ────────────────────────────────
+
+const HardCut: React.FC = () => {
+  return <AbsoluteFill style={{ backgroundColor: "#000000" }} />;
+};
+
 // ─── Scene Wrapper with Captions ─────────────────────────────────────────────
 
 const SceneWithCaptions: React.FC<{
   scene: StoryboardScene;
   videoPath: string | undefined;
+  allVideoPaths: string[];
   audioPath: string | undefined;
   brandColor: string;
   accentColor: string;
   durationInFrames: number;
-}> = ({ scene, videoPath, audioPath, brandColor, accentColor, durationInFrames }) => {
+  sceneIndex: number;
+}> = ({ scene, videoPath, allVideoPaths, audioPath, brandColor, accentColor, durationInFrames, sceneIndex }) => {
   return (
     <AbsoluteFill>
       {/* Scene content */}
-      {getSceneComponent(scene, videoPath, audioPath, brandColor, accentColor)}
+      {getSceneComponent(scene, videoPath, allVideoPaths, audioPath, brandColor, accentColor, sceneIndex)}
 
       {/* Animated subtitle captions */}
       <AnimatedCaptions
@@ -129,7 +153,7 @@ const SceneWithCaptions: React.FC<{
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const TRANSITION_FRAMES = 15; // 0.5 seconds at 30fps
+const HARD_CUT_FRAMES = 2; // 2 frames of black between scenes
 
 // ─── Main Composition ────────────────────────────────────────────────────────
 
@@ -144,7 +168,7 @@ export const PromoVideo: React.FC<PromoVideoProps> = ({
     return (
       <AbsoluteFill
         style={{
-          backgroundColor: "#0a0a0a",
+          backgroundColor: "#000000",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -170,7 +194,7 @@ export const PromoVideo: React.FC<PromoVideoProps> = ({
   const showWatermark = !storyboard.isPaidUser;
 
   return (
-    <AbsoluteFill style={{ backgroundColor: "#0a0a0a" }}>
+    <AbsoluteFill style={{ backgroundColor: "#000000" }}>
       {/* Background music with fade in/out */}
       {musicPath && (
         <BackgroundMusic
@@ -186,7 +210,7 @@ export const PromoVideo: React.FC<PromoVideoProps> = ({
           <BrandedIntro />
         </Series.Sequence>
 
-        {/* Scene series with transitions */}
+        {/* Scene series with hard-cut transitions */}
         {storyboard.scenes.map((scene: StoryboardScene, index: number) => {
           const sceneFrames = Math.ceil(scene.durationSec * fps);
 
@@ -198,6 +222,7 @@ export const PromoVideo: React.FC<PromoVideoProps> = ({
             (v) => v.sceneId === scene.id
           );
 
+          const allVideoPaths = sceneRecordings.map(r => r.videoPath);
           const isLastScene = index === storyboard.scenes.length - 1;
 
           return (
@@ -207,23 +232,31 @@ export const PromoVideo: React.FC<PromoVideoProps> = ({
                 <SceneWithCaptions
                   scene={scene}
                   videoPath={recording?.videoPath}
+                  allVideoPaths={allVideoPaths}
                   audioPath={voiceover?.audioPath}
                   brandColor={brandColor}
                   accentColor={accentColor}
                   durationInFrames={sceneFrames}
+                  sceneIndex={index}
                 />
               </Series.Sequence>
 
-              {/* Transition (not after last scene) */}
+              {/* Hard cut: 2 frames of pure black (not after last scene) */}
               {!isLastScene && (
-                <Series.Sequence durationInFrames={TRANSITION_FRAMES}>
-                  <Transition brandColor={brandColor} />
+                <Series.Sequence durationInFrames={HARD_CUT_FRAMES}>
+                  <HardCut />
                 </Series.Sequence>
               )}
             </React.Fragment>
           );
         })}
       </Series>
+
+      {/* Film grain overlay — on top of everything */}
+      <FilmGrain />
+
+      {/* Progress bar — thin white line at bottom */}
+      <ProgressBar />
 
       {/* Watermark — visible throughout for free tier */}
       {showWatermark && <Watermark />}

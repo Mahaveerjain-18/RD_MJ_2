@@ -40,6 +40,7 @@ export interface PromoVideoProps {
 export interface SceneProps {
   scene: StoryboardScene;
   videoPath?: string;
+  allVideoPaths?: string[]; // Used for multi-browser scenes (grid, dual)
   audioPath?: string;
   brandColor: string;
   accentColor: string;

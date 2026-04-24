@@ -1,16 +1,3 @@
-/**
- * HookScene — DRAMATIC Opening
- *
- * Features:
- * - Full-screen dark bg with Puppeteer recording as <OffthreadVideo>
- * - Dark overlay for text readability
- * - Staggered word reveal (each word 4 frames apart)
- * - MASSIVE spring() scale on headline (0.3 → 1.0)
- * - Brand color bottom border sweeps left-to-right
- * - Tagline fades in at frame 30
- * - Voiceover audio
- */
-
 import {
   AbsoluteFill,
   useCurrentFrame,
@@ -34,144 +21,118 @@ export const HookScene: React.FC<SceneProps> = ({
   // Split headline into words for staggered reveal
   const words = scene.headline.split(" ");
 
-  // Overall headline scale — massive spring entry
+  // Massive entry scale — quintic-out style spring
   const headlineScale = spring({
     frame,
     fps,
-    config: { damping: 12, stiffness: 200 },
-    from: 0.3,
+    config: { damping: 14, stiffness: 300, mass: 0.8 },
+    from: 0.4,
     to: 1.0,
   });
 
-  // Brand color bottom line sweep: 0% to 100% width
-  const lineSweep = interpolate(frame, [15, 45], [0, 100], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // Tagline fade in at frame 30
-  const taglineOpacity = spring({
-    frame: frame - 30,
-    fps,
-    config: { damping: 20, stiffness: 100 },
-  });
-  const taglineY = interpolate(frame, [30, 50], [20, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // Subtle zoom on background video
-  const bgScale = interpolate(frame, [0, durationInFrames], [1.0, 1.08], {
+  // Background heavy zoom
+  const bgScale = interpolate(frame, [0, durationInFrames], [1.0, 1.25], {
     extrapolateRight: "clamp",
   });
 
   return (
-    <AbsoluteFill style={{ backgroundColor: "#0a0a0a" }}>
+    <AbsoluteFill style={{ backgroundColor: "#000000" }}>
       {/* Background: Puppeteer recording */}
       {videoPath && (
         <AbsoluteFill style={{ transform: `scale(${bgScale})` }}>
           <OffthreadVideo
             src={videoPath}
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            style={{ width: "100%", height: "100%", objectFit: "cover", opacity: 0.7 }}
           />
         </AbsoluteFill>
       )}
 
-      {/* Dark overlay */}
+      {/* Extreme dark gradient for text contrast */}
       <AbsoluteFill
-        style={{ backgroundColor: "rgba(0, 0, 0, 0.55)" }}
+        style={{
+          background: "linear-gradient(90deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.4) 60%, transparent 100%)",
+        }}
       />
 
       {/* Voiceover audio */}
       {audioPath && <Audio src={audioPath} startFrom={0} />}
 
-      {/* Content */}
+      {/* Content: Left aligned for Kinetic style */}
       <AbsoluteFill
         style={{
           display: "flex",
           flexDirection: "column",
-          alignItems: "center",
           justifyContent: "center",
-          padding: 100,
+          padding: "0 100px",
         }}
       >
-        {/* Staggered headline */}
+        {/* Kinetic Staggered headline */}
         <div
           style={{
             transform: `scale(${headlineScale})`,
-            textAlign: "center",
+            transformOrigin: "left center",
             display: "flex",
             flexWrap: "wrap",
-            justifyContent: "center",
-            gap: 16,
+            gap: "24px 16px",
+            width: "60%",
           }}
         >
           {words.map((word, i) => {
-            const wordDelay = i * 4;
-            const wordOpacity = interpolate(
-              frame,
-              [wordDelay, wordDelay + 8],
-              [0, 1],
-              { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
-            );
-            const wordY = interpolate(
-              frame,
-              [wordDelay, wordDelay + 8],
-              [30, 0],
-              { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
-            );
+            const wordDelay = i * 3;
+            // Mask reveal spring
+            const yOffset = spring({
+              frame: frame - wordDelay,
+              fps,
+              config: { damping: 15, stiffness: 200 },
+              from: 150,
+              to: 0,
+            });
 
             return (
-              <span
-                key={`${word}-${i}`}
-                style={{
-                  fontSize: 82,
-                  fontWeight: 900,
-                  color: "#ffffff",
-                  fontFamily: "'Inter', 'SF Pro Display', sans-serif",
-                  opacity: wordOpacity,
-                  transform: `translateY(${wordY}px)`,
-                  textShadow: "0 4px 40px rgba(0,0,0,0.6)",
-                  letterSpacing: -1,
-                }}
-              >
-                {word}
-              </span>
+              <div key={`${word}-${i}`} style={{ overflow: "hidden", paddingBottom: 10 }}>
+                <span
+                  style={{
+                    fontSize: 110,
+                    fontWeight: 900,
+                    color: "#ffffff",
+                    fontFamily: "'Inter', 'SF Pro Display', sans-serif",
+                    display: "inline-block",
+                    transform: `translateY(${yOffset}%)`,
+                    textShadow: "0 10px 40px rgba(0,0,0,0.8)",
+                    letterSpacing: -2,
+                    lineHeight: 0.9,
+                  }}
+                >
+                  {word}
+                </span>
+              </div>
             );
           })}
         </div>
 
-        {/* Brand color sweep line */}
+        {/* Brand color accent box */}
         <div
           style={{
-            width: 600,
-            height: 4,
-            marginTop: 30,
-            background: `linear-gradient(90deg, ${brandColor}, ${brandColor}88)`,
-            clipPath: `inset(0 ${100 - lineSweep}% 0 0)`,
-            borderRadius: 2,
+            width: spring({ frame: frame - 15, fps, config: { damping: 15 }, from: 0, to: 150 }),
+            height: 8,
+            marginTop: 40,
+            backgroundColor: brandColor,
+            borderRadius: 4,
+            boxShadow: `0 0 20px ${brandColor}`,
           }}
         />
 
-        {/* Tagline */}
+        {/* Subheadline snap-in */}
         {scene.subheadline && (
-          <div
-            style={{
-              opacity: Math.max(0, taglineOpacity),
-              transform: `translateY(${taglineY}px)`,
-              marginTop: 30,
-              textAlign: "center",
-            }}
-          >
+          <div style={{ overflow: "hidden", marginTop: 30, width: "50%" }}>
             <p
               style={{
-                fontSize: 28,
-                color: "rgba(255,255,255,0.75)",
+                fontSize: 32,
+                color: "rgba(255,255,255,0.8)",
                 fontFamily: "'Inter', sans-serif",
-                fontWeight: 400,
-                maxWidth: 700,
-                lineHeight: 1.5,
-                letterSpacing: 0.3,
+                fontWeight: 500,
+                lineHeight: 1.4,
+                transform: `translateY(${spring({ frame: frame - 20, fps, config: { damping: 14 }, from: 100, to: 0 })}%)`,
               }}
             >
               {scene.subheadline}

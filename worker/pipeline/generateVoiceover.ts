@@ -171,13 +171,16 @@ export async function generateAllVoiceovers(
         durationMs,
       });
 
-      // ── Update scene duration to match real audio ─────────────────
-      const realDurationSec =
-        Math.round((durationMs / 1000 + DURATION_BUFFER_SEC) * 10) / 10;
+      // ── Update scene duration to match real audio (respecting minimum AI duration) ───
+      const audioDurationSec = durationMs / 1000;
+      const realDurationSec = Math.round((audioDurationSec + DURATION_BUFFER_SEC) * 10) / 10;
+      
+      // Use the longer of the two: the actual audio length or what the AI requested
+      const finalDurationSec = Math.max(scene.durationSec, realDurationSec);
 
       updatedScenes[i] = {
         ...scene,
-        durationSec: realDurationSec,
+        durationSec: finalDurationSec,
       };
 
       console.log(

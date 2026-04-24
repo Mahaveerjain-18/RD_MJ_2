@@ -22,7 +22,7 @@ import path from "path";
 const SceneSchema = z.object({
   id: z.number(),
   type: z.enum(["hook", "problem", "feature", "demo", "social_proof", "pricing", "cta"]),
-  durationSec: z.number().min(2).max(30),
+  durationSec: z.number().min(6).max(30),
   narration: z.string().min(5),
   headline: z.string().min(1),
   subheadline: z.string().optional().default(""),
@@ -36,6 +36,7 @@ const SceneSchema = z.object({
     "bounce",
   ]),
   puppeteerTask: z.string().min(10),
+  displayUrl: z.string().optional().default(""),
   highlightSelector: z.string().nullable(),
 });
 
@@ -54,13 +55,13 @@ const StoryboardSchema = z.object({
   backgroundMusic: z.enum(["upbeat", "cinematic", "minimal", "energetic"]),
   scenes: z
     .array(SceneSchema)
-    .min(5, "Storyboard must have at least 5 scenes")
-    .max(10, "Storyboard must have at most 10 scenes"),
+    .min(10, "Storyboard must have at least 10 scenes")
+    .max(20, "Storyboard must have at most 20 scenes"),
 });
 
 // ─── Prompts ─────────────────────────────────────────────────────────────────
 
-const SYSTEM_INSTRUCTION = `You are a world-class promotional video director and copywriter. You create scripts for product launch videos in the style of Apple, Linear, and Vercel — clean, confident, dramatic, emotionally resonant. Your videos make viewers feel like they NEED this product.
+const SYSTEM_INSTRUCTION = `You are a world-class promotional video director and copywriter. You create scripts for high-energy, fast-paced product launch videos with a "Kinetic Typography" aesthetic. The style relies on extremely short, punchy phrases, power words, and massive on-screen text snapping into place.
 
 You always output valid JSON. No markdown fences. No explanations. Just the JSON object.`;
 
@@ -75,50 +76,52 @@ function buildUserPrompt(scrapeResult: ScrapeResult): string {
     .join("\n\n")
     .slice(0, 18000);
 
-  return `Create a complete video storyboard for this product. The video must be 60-90 seconds total, feel cinematic and premium, and make the product irresistible.
+  return `Create a cinematic, high-energy promotional video storyboard for this product. 
+    
+    CRITICAL REQUIREMENTS:
+    1. TOTAL DURATION: Must be between 60 and 90 seconds.
+    2. SCENE COUNT: You MUST provide between 14 and 18 scenes. This is non-negotiable.
+    3. VISUAL VARIETY: Every single scene MUST show a different part of the product. Use "puppeteerTask" to scroll to specific coordinates or sections.
+       - Example: Scene 1: Top, Scene 2: 800px down, Scene 3: 1600px down, Scene 4: feature section, Scene 5: pricing, etc.
+       - NEVER use the same scroll position for two consecutive scenes.
+    4. KINETIC TYPOGRAPHY: Headlines MUST be 2-3 BIG BOLD WORDS in ALL CAPS (e.g., "FAST", "SECURE", "BUILT FOR YOU").
+    
+    Structure:
+    - 1 Hook scene
+    - 10-12 Feature scenes (scrolling through all unique sections of the page)
+    - 2-3 Grid/Dual scenes (summarizing features)
+    - 1 Outro scene (CTA)
 
-Product data:
-${extractedJson}
-
-Full website content (for additional context):
-${combinedMarkdown}
-
-Output ONLY a valid JSON object with this EXACT structure, no markdown, no explanation:
-{
-  "productName": string,
-  "tagline": string,
-  "brandColor": string (hex, pick the most prominent brand color or default to "#6366F1"),
-  "accentColor": string (hex, complementary color),
-  "totalDurationSec": number,
-  "backgroundMusic": "upbeat" | "cinematic" | "minimal" | "energetic",
-  "scenes": [
+    Product data:
+    ${extractedJson}
+    
+    Full website content:
+    ${combinedMarkdown}
+    
+    Output ONLY a valid JSON object:
     {
-      "id": number,
-      "type": "hook" | "problem" | "feature" | "demo" | "social_proof" | "pricing" | "cta",
-      "durationSec": number,
-      "narration": string (15-25 words max, punchy, no filler),
-      "headline": string (3-6 words, bold statement),
-      "subheadline": string (optional, 8-12 words),
-      "visualCue": string (exact instruction for what Puppeteer should record on screen),
-      "animationStyle": "slide_in_left" | "slide_in_right" | "fade_up" | "zoom_in" | "typewriter" | "bounce",
-      "puppeteerTask": string (detailed instruction: which page to navigate to, what to scroll to, what to click, how long to pause),
-      "highlightSelector": string | null (CSS selector to highlight, e.g. ".pricing-card.pro" or null)
-    }
-  ]
-}
-
-Rules:
-- Scene 1 MUST be type "hook" — 3-4 seconds, dramatic opening
-- Include exactly 2-3 feature scenes showcasing the best capabilities
-- Include 1 demo scene showing the actual product UI being used
-- Scene second-to-last MUST be type "pricing" if pricing exists
-- Final scene MUST be type "cta" — show the CTA button clearly
-- Total scenes: 6-8
-- Total duration: 60-90 seconds
-- Every narration must sound like it belongs in a $500,000 Apple ad
-- puppeteerTask must be extremely specific: page URL, exact scroll position in pixels, which element to hover/click, timing
-- All puppeteerTask URLs must start with the actual website URL
-- Output ONLY the JSON object. Do NOT wrap in markdown code fences.`;
+      "productName": string,
+      "tagline": string,
+      "brandColor": string (hex),
+      "accentColor": string (hex),
+      "totalDurationSec": number,
+      "backgroundMusic": "upbeat" | "cinematic" | "minimal" | "energetic",
+      "scenes": [
+        {
+          "id": number,
+          "type": "hook" | "problem" | "feature" | "demo" | "social_proof" | "pricing" | "cta",
+          "durationSec": number (typically 4-6s),
+          "narration": string (short and fast),
+          "headline": string (2-3 BIG WORDS, ALL CAPS),
+          "subheadline": string (supporting context),
+          "visualCue": string,
+          "animationStyle": "slide_in_left" | "slide_in_right" | "fade_up" | "zoom_in",
+          "puppeteerTask": string (e.g., "Scroll down 3200px", "Scroll to #testimonials"),
+          "displayUrl": string (e.g., "phonepe.com/investments"),
+          "highlightSelector": string | null
+        }
+      ]
+    }`;
 }
 
 const RETRY_PROMPT = `Your previous response was not valid JSON. Please try again.
@@ -253,35 +256,73 @@ export async function generateStoryboard(
           {
             id: 1,
             type: "hook",
-            durationSec: 5,
-            narration: `Are you tired of doing things the hard way? Meet ${scrapeResult.extractedData.productName || "our product"}.`,
-            headline: "Meet the Future",
+            durationSec: 10,
+            narration: `Meet ${scrapeResult.extractedData.productName || "our product"}. The ultimate solution.`,
+            headline: "THE FUTURE",
             subheadline: "It's finally here.",
             visualCue: "Show the main landing page header",
             animationStyle: "zoom_in",
-            puppeteerTask: `Navigate to ${scrapeResult.url} and wait for 2 seconds.`,
+            puppeteerTask: `Navigate to the product URL and wait for 3 seconds.`,
             highlightSelector: null
           },
           {
             id: 2,
             type: "feature",
-            durationSec: 5,
-            narration: "It comes with everything you need right out of the box.",
-            headline: "Packed with Features",
+            durationSec: 10,
+            narration: "Everything you need out of the box. Zero compromises.",
+            headline: "PACKED",
+            subheadline: "All features included.",
             visualCue: "Scroll to features section",
             animationStyle: "slide_in_left",
-            puppeteerTask: `Scroll down 500px on ${scrapeResult.url}`,
+            puppeteerTask: `Scroll down 500px on the product page`,
             highlightSelector: null
           },
           {
             id: 3,
-            type: "cta",
-            durationSec: 5,
-            narration: "Get started today and see the difference.",
-            headline: "Try it now",
-            visualCue: "Show the signup button",
+            type: "feature",
+            durationSec: 8,
+            narration: "Blazing fast speeds. Unmatched reliability.",
+            headline: "BUILT TO SCALE",
+            subheadline: "Scales seamlessly with you.",
+            visualCue: "Show performance metrics or technical details",
             animationStyle: "fade_up",
-            puppeteerTask: `Scroll to the top of ${scrapeResult.url}`,
+            puppeteerTask: `Scroll down 1000px on the product page`,
+            highlightSelector: null
+          },
+          {
+            id: 4,
+            type: "demo",
+            durationSec: 8,
+            narration: "Manage everything from one place. Save hours every week.",
+            headline: "INTUITIVE",
+            subheadline: "Your new dashboard.",
+            visualCue: "Show the main application interface",
+            animationStyle: "zoom_in",
+            puppeteerTask: `Navigate to the product URL and wait for 2 seconds.`,
+            highlightSelector: null
+          },
+          {
+            id: 5,
+            type: "social_proof",
+            durationSec: 8,
+            narration: "Join thousands of satisfied customers who transformed their workflow.",
+            headline: "TRUSTED",
+            subheadline: "Loved by experts.",
+            visualCue: "Show testimonials or customer logos",
+            animationStyle: "slide_in_right",
+            puppeteerTask: `Scroll to the testimonials section on the product page`,
+            highlightSelector: null
+          },
+          {
+            id: 6,
+            type: "cta",
+            durationSec: 8,
+            narration: "What are you waiting for? Get started today.",
+            headline: "START NOW",
+            subheadline: "See the difference.",
+            visualCue: "Show the signup button",
+            animationStyle: "bounce",
+            puppeteerTask: `Scroll to the top of the product page`,
             highlightSelector: null
           }
         ]
